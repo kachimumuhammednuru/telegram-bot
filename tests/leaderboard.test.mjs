@@ -182,3 +182,48 @@ test("leaderboardMessage formats rows using shortAddress and formatUsdc", () => 
   assert.match(message, /2 wins/);
   assert.match(message, /1 win/);
 });
+
+test("filters leaderboard rows by contract id without mixing markets", () => {
+  const alice = "GALICEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+  const bob = "GBOBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+  const marketA = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+  const marketB = "CBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+
+  const events = [
+    { ...challengerPaidEvent(alice, 10_000_000n, 5_000_000n), contractId: marketA },
+    { ...challengerPaidEvent(bob, 20_000_000n, 8_000_000n), contractId: marketB },
+    { ...challengerPaidEvent(alice, 5_000_000n, 2_000_000n), contractId: marketB },
+  ];
+
+  const rowsA = buildLeaderboard(events, { contractId: marketA });
+  assert.deepEqual(rowsA, [
+    { challenger: alice, address: alice, stake: 10_000_000n, net: 5_000_000n, wins: 1 },
+  ]);
+
+  const rowsB = buildLeaderboard(events, { contractId: marketB });
+  assert.deepEqual(rowsB, [
+    { challenger: bob, address: bob, stake: 20_000_000n, net: 8_000_000n, wins: 1 },
+    { challenger: alice, address: alice, stake: 5_000_000n, net: 2_000_000n, wins: 1 },
+  ]);
+});
+
+test("contract filter keeps unfiltered default and handles empty/unknown contract ids", () => {
+  const alice = "GALICEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+  const marketA = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+  const events = [
+    { ...challengerPaidEvent(alice, 10_000_000n, 5_000_000n), contractId: marketA },
+    { ...challengerPaidEvent(alice, 5_000_000n, 1_000_000n), contractId: "COTHER" },
+  ];
+
+  const unfiltered = buildLeaderboard(events);
+  assert.deepEqual(unfiltered, [
+    { challenger: alice, address: alice, stake: 15_000_000n, net: 6_000_000n, wins: 2 },
+  ]);
+
+  const blankFilter = buildLeaderboard(events, { contractId: "   " });
+  assert.deepEqual(blankFilter, unfiltered);
+
+  const noMatch = buildLeaderboard(events, { contractId: "CNOPE" });
+  assert.deepEqual(noMatch, []);
+});
